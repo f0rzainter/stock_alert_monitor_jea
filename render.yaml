@@ -1,0 +1,57 @@
+# Render Blueprint: web API + background worker + Postgres.
+# Docs: https://render.com/docs/blueprint-spec
+
+databases:
+  - name: stock-alert-db
+    databaseName: stock_alert
+    user: stock_alert
+    plan: free
+
+services:
+  - type: web
+    name: stock-alert-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: stock-alert-db
+          property: connectionString
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      # Set in dashboard or secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+      - key: LOG_LEVEL
+        value: INFO
+      - key: MONITOR_INTERVAL_SECONDS
+        value: "60"
+      - key: MARKET_SESSION_MODE
+        value: always_on
+      - key: PRICE_PROVIDER
+        value: stooq
+      # Optional: MAX_QUOTE_AGE_SECONDS, TELEGRAM_MAX_RETRIES, PRICE_HTTP_TIMEOUT_SECONDS, etc.
+
+  - type: worker
+    name: stock-alert-worker
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && alembic upgrade head
+    startCommand: python -m app.worker.monitor
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: stock-alert-db
+          property: connectionString
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: MONITOR_INTERVAL_SECONDS
+        value: "60"
+      - key: MARKET_SESSION_MODE
+        value: always_on
+      - key: PRICE_PROVIDER
+        value: stooq
+      # Optional: MAX_QUOTE_AGE_SECONDS; mirror Telegram tuning from web if you customize it.

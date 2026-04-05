@@ -1,0 +1,1 @@
+"""Stock alert application package."""
